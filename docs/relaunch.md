@@ -15,7 +15,7 @@ State on 2026-12-18, and what is left. Nothing here has been deployed.
 3. **Access logs.** Check what Traefik logs for this router and how long it is kept. `site/privacy.html` says channel names appear in access logs and deliberately states no retention period. Either add the real one or redact the path for this router and say so.
 4. **Edge settings for SSE.** No response buffering or compression on this router, and an idle timeout above the 15 s heartbeat. Check a stream survives 5 minutes through the real proxy.
 5. **Contact address.** Set `SITE_CONTACT`. Without it the terms and privacy pages point at the public GitHub issue tracker, which is wrong for abuse and legal notices.
-6. **Terms.** Not reviewed by a lawyer. There is no governing-law clause; add one if wanted. The operator is named as David Guttman personally.
+6. **Terms.** Not reviewed by a lawyer. There is no governing-law clause; add one if wanted. The operator is named as "Superstruct"; replace with the full registered entity name if it has a suffix.
 7. **Deploy source.** Point the Coolify app at `main` once this is merged. Pick one build path (the deployed branch's commit message says Nixpacks; not confirmed in Coolify). `nixpacks.toml` on `main` pins Node 24.22.1 while the deployed branch pins 24.24.0. Bring the pin on `main` up to the patched release in both `nixpacks.toml` and the `Dockerfile` (with its checksum) before deploying, or the relaunch downgrades Node.
 8. **Monitoring.** An uptime check on `/health`, and a count of 429s at the edge.
 
