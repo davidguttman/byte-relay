@@ -13,6 +13,7 @@
 <dd>Used to enforce per-address limits. The relay keeps a counter per address (per /64 network for IPv6) in memory. It is dropped about a second after your last request, or when your last connection closes.</dd>
 </dl>
 <p>A restart of the relay erases all of the above.</p>
+<p>The one thing kept on disk is a blocklist: addresses, address ranges and channel names that have been blocked for abuse.</p>
 
 <h2>Access logs</h2>
 <p>The web server in front of the relay keeps ordinary access logs: time, IP address, HTTP method, the URL path, response status, response size and user agent. <strong>The URL path is the channel name</strong>, so channel names appear in these logs alongside the address that used them. Message bodies do not. The logs are used to keep the service running and to deal with abuse, and are not shared or sold.</p>

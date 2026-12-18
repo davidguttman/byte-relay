@@ -41,8 +41,13 @@ async function open (key, sealed) {
 <p>No custom headers from browsers: cross-origin requests are open to every origin, and the only request header allowed through a preflight is <code>Content-Type</code>. Nothing on this service reads cookies or credentials, and headers aren't forwarded to listeners. Only the body is.</p>
 
 <h2 id="limits">What are the limits?</h2>
-<p>Per IP address: {{PER_SOURCE}} open connections and {{RATE}} requests per second. Per channel: {{PER_CHANNEL}} listeners. Per message: {{MAX_BODY}}. IPv6 addresses are counted per /64 network. There are also shared ceilings on total connections, requests and bytes across all users, so on a busy day a <code>429</code> may not be about you. Everything that fails for capacity reasons returns <code>429</code> with a <code>Retry-After</code> header.</p>
+<p>Per IP address: {{PER_SOURCE}} open connections, and {{RATE}} requests per second with bursts of {{BURST}}. Per channel: {{PER_CHANNEL}} listeners. Per message: {{MAX_BODY}}. IPv6 addresses are counted per /64 network.</p>
+<p>Each publisher also has a delivery budget: every message costs its size multiplied by the number of listeners it is sent to, and you get {{SOURCE_FANOUT}} per second with bursts of {{SOURCE_FANOUT_BURST}}. Ordinary signaling and pairing traffic never notices it. Trying to push files or a continuous stream through the relay runs into it within a few messages.</p>
+<p>There are also shared ceilings across all users, including a cap on total data delivered per day. If the daily cap is reached, publishing returns <code>429</code> until 00:00 UTC, while existing listeners stay connected. So on a bad day a <code>429</code> may not be about you. Everything that fails for capacity reasons returns <code>429</code> with a <code>Retry-After</code> header.</p>
 <p>People behind the same office network or carrier NAT share an IP address and so share those per-address limits.</p>
+
+<h2 id="blocked">Why am I getting 403?</h2>
+<p>The address you are coming from, or the channel name, has been blocked for abuse. If you think that is a mistake, contact {{CONTACT}}.</p>
 
 <h2 id="production">Can I build a product on it?</h2>
 <p>You can, and you'd be depending on a free service with no uptime promise, no support and limits that can change. It suits prototypes, internal tools and the connection-setup step of something that then talks directly. If it becomes load-bearing for you, run your own: it's one small Node process and the <a href="{{REPO}}">source is MIT licensed</a>.</p>

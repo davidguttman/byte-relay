@@ -2,6 +2,7 @@
 !package.json
 !package-lock.json
 !app.js
+!blocklist.js
 !config.js
 !events.js
 !index.js

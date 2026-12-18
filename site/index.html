@@ -41,6 +41,7 @@ await fetch(url, { method: 'POST', body: JSON.stringify({ hi: 'there' }) })</cod
 <li>Pushing a webhook or a build result into a page that's open right now.</li>
 <li>Prototypes, demos, workshops and hack days, where standing up a server is the boring part.</li>
 </ul>
+<p>It is sized for small, occasional messages. It is not a way to move files, media or a steady stream of data.</p>
 <h2>What it isn't</h2>
 <ul>
 <li><strong>Not a queue.</strong> There is no history and no replay. If nobody is listening when you publish, the message is gone.</li>
@@ -68,17 +69,19 @@ await fetch(url, { method: 'POST', body: JSON.stringify({ hi: 'there' }) })</cod
 <tr><th scope="row">Channel name</th><td>one path segment, up to {{MAX_KEY_BYTES}} bytes</td></tr>
 <tr><th scope="row">Listeners per channel</th><td>{{PER_CHANNEL}}</td></tr>
 <tr><th scope="row">Open connections per IP address</th><td>{{PER_SOURCE}}</td></tr>
-<tr><th scope="row">Requests per IP address</th><td>{{RATE}} per second</td></tr>
+<tr><th scope="row">Requests per IP address</th><td>{{RATE}} per second, with bursts of {{BURST}}</td></tr>
+<tr><th scope="row">Delivered data per publisher</th><td>{{SOURCE_FANOUT}} per second, with bursts of {{SOURCE_FANOUT_BURST}}</td></tr>
 <tr><th scope="row">Connection lifetime</th><td>{{LIFETIME}}, then reconnect</td></tr>
 </tbody>
 </table>
-<p>Go over a limit and you get a <code>429</code> with <code>Retry-After</code>. There are also shared limits across everyone, so under heavy load you can see a <code>429</code> without having done anything wrong. Back off and retry.</p>
+<p>Delivered data is your message size multiplied by the number of listeners it goes to, so small messages to a few listeners never come near it. Go over a limit and you get a <code>429</code> with <code>Retry-After</code>. There are also shared limits across everyone, so under heavy load you can see a <code>429</code> without having done anything wrong. Back off and retry.</p>
 
 <h2 id="status">Status codes</h2>
 <table>
 <tbody>
 <tr><th scope="row"><code>201</code></th><td>Accepted for best-effort delivery, including when nobody is listening.</td></tr>
 <tr><th scope="row"><code>400</code></th><td>Bad channel name or malformed request.</td></tr>
+<tr><th scope="row"><code>403</code></th><td>The address or channel has been blocked for abuse.</td></tr>
 <tr><th scope="row"><code>404</code></th><td>Not a channel. Channels are a single path segment with no trailing slash.</td></tr>
 <tr><th scope="row"><code>405</code></th><td>Only <code>GET</code>, <code>POST</code> and <code>OPTIONS</code> are supported.</td></tr>
 <tr><th scope="row"><code>408</code></th><td>The upload took too long.</td></tr>

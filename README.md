@@ -23,7 +23,7 @@ npm start
 - `GET /health`: exactly this path (optional query ignored), `{ "status": "ok" }`. No PID, memory, uptime or channel information. Not a readiness/capacity guarantee.
 - OPTIONS preflight: open origin, `GET, POST, OPTIONS`, allows `Content-Type`; no credentials. Preflights consume admission limits.
 - Keys are one URL path parameter, decoded by Express, up to 256 UTF-8 bytes by default, without C0/C1 control characters. Ordinary existing keys remain valid, including `error`, `newListener`, `removeListener`, Unicode and punctuation. No forced new format. Routes are case-sensitive and do not accept trailing slashes. Query strings are ignored and query parsing is disabled.
-- `400` invalid input/path; `404` unknown route; `405` unsupported method (including HEAD); `408` body deadline; `413` body too large; `415` non-identity content encoding; `429` rate/capacity/budget exhausted; `503` closing. Compressed POST bodies are never inflated. Failures return fixed text, not keys, payloads, stacks or internals; rejected requests close HTTP keep-alive.
+- `400` invalid input/path; `404` unknown route; `405` unsupported method (including HEAD); `408` body deadline; `413` body too large; `415` non-identity content encoding; `403` source or channel is blocklisted; `429` rate/capacity/budget exhausted; `503` closing. Compressed POST bodies are never inflated. Failures return fixed text, not keys, payloads, stacks or internals; rejected requests close HTTP keep-alive.
 
 ## Documentation pages
 
@@ -37,17 +37,22 @@ Environment variables only: `.env` is not loaded automatically. All values below
 | --- | ---: | --- |
 | `PORT` | 3000 | HTTP listen port (1–65535) |
 | `MAX_KEY_BYTES` | 256 | Decoded channel UTF-8 bytes |
-| `MAX_BODY_BYTES` | 65536 | Raw POST bytes, checked before encoding/fanout |
+| `MAX_BODY_BYTES` | 16384 | Raw POST bytes, checked before encoding/fanout |
 | `MAX_CONNECTIONS` | 1000 | Active SSE subscriptions |
 | `MAX_CONNECTIONS_PER_SOURCE` | 20 | SSE subscriptions per socket peer IP |
-| `MAX_CONNECTIONS_PER_CHANNEL` | 100 | SSE subscribers per key |
+| `MAX_CONNECTIONS_PER_CHANNEL` | 20 | SSE subscribers per key |
 | `MAX_REQUESTS` | 100 | Inflight non-health requests, separate from SSE |
 | `MAX_REQUESTS_PER_SOURCE` | 10 | Inflight requests per socket peer IP |
 | `GLOBAL_REQUESTS_PER_SECOND` | 200 | Global token bucket refill and burst capacity |
-| `REQUESTS_PER_SOURCE_PER_SECOND` | 20 | Source token bucket refill and burst capacity |
+| `REQUESTS_PER_SOURCE_PER_SECOND` | 5 | Sustained requests per source |
+| `REQUEST_BURST_PER_SOURCE` | 20 | Request burst per source (at least the sustained rate) |
+| `SOURCE_BODY_BYTES_PER_SECOND` | 32768 | Uploaded bytes per source; burst is this or one maximum body, whichever is larger |
+| `SOURCE_FANOUT_BYTES_PER_SECOND` | 65536 | Sustained delivered bytes charged to a publisher: encoded message size times listeners |
+| `SOURCE_FANOUT_BURST_BYTES` | 1048576 | Burst for the same budget. A single message costing more than this can never be sent |
 | `MAX_RATE_SOURCES` | 10000 | Rate-tracking entries; full table rejects new sources |
 | `GLOBAL_BODY_BYTES_PER_SECOND` | 1048576 | Ingress byte token bucket, including chunked bodies |
 | `GLOBAL_FANOUT_BYTES_PER_SECOND` | 8388608 | Encoded SSE byte budget multiplied by fanout |
+| `DAILY_FANOUT_BYTES` | 53687091200 | Delivered bytes per UTC day (50 GiB). When reached, publishing returns 429 until 00:00 UTC; listeners and heartbeats continue. Held in memory, so a restart resets it |
 | `MAX_BACKLOG_BYTES` | 524288 | Per-response write backlog plus next frame bound |
 | `HEARTBEAT_MS` | 15000 | Heartbeat interval |
 | `MAX_CONNECTION_MS` | 300000 | Maximum subscription lifetime |
@@ -59,10 +64,17 @@ Three optional non-numeric settings, also validated at startup:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TRUSTED_PROXY_CIDRS` | empty (trust nothing) | Up to 16 comma-separated addresses/CIDRs of reverse proxies whose `X-Forwarded-For` is believed. IPv4 shorter than /8 and IPv6 shorter than /32 are refused |
+| `BLOCKLIST_FILE` | empty (no blocklist) | Absolute path to a blocklist file, re-read within 5 seconds of a change |
 | `SITE_ORIGIN` | `https://relay.david.app` | Origin shown in documentation page examples |
 | `SITE_CONTACT` | empty (links to the issue tracker) | Abuse/contact email shown on the documentation pages |
 
 A "source" for per-source limits is an IPv4 address or an IPv6 /64.
+
+### Abuse controls
+
+Three layers, from narrow to broad. **Per source:** requests, uploaded bytes and delivered bytes are each metered per source, and delivery is charged to the publisher, so one heavy user runs out of their own budget and gets 429s while everyone else is unaffected. **Global per second:** the shared request, ingress and fanout buckets bound instantaneous load. **Global per day:** `DAILY_FANOUT_BYTES` bounds the bandwidth bill; at the defaults the worst case is 50 GiB a day, about 1.5 TiB a month. A publish refused by any one budget spends nothing from the others. Documentation pages are not counted against the daily cap; they are bounded by the request limits.
+
+**Blocklist.** `BLOCKLIST_FILE` holds one entry per line: an address, a CIDR, or `channel:<name>`; `#` starts a comment line. Blocked sources get 403 on everything before spending any shared budget; blocked channels get 403 on subscribe and publish. Loading a new list immediately disconnects anything it covers. The file must exist at startup (it may be empty) and an invalid file fails startup; an invalid edit later is ignored and the previous list stays in force, with a fixed message on stderr. IPv4 ranges broader than /8 and IPv6 broader than /16 are refused, and IPv6 entries narrower than /64 are widened to /64. Up to 10,000 entries. In a container, mount the file from the host so it can be edited without a rebuild.
 
 Token buckets permit a burst of up to one second of capacity, not strict fixed-window counts. Source rate entries expire after one idle second (the bucket refill period). Maintenance runs at most once a second; body/lifetime deadlines may therefore overrun by up to a second. A heartbeat is skipped if the fanout budget is exhausted. Initial `:ok` frames are bounded by admission and connection caps.
 

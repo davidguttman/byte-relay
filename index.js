@@ -17,7 +17,12 @@ function start () {
   server.maxRequestsPerSocket = 100
   // Includes incomplete handshakes/header uploads (before Express admission).
   server.maxConnections = config.MAX_CONNECTIONS + config.MAX_REQUESTS + 10
-  server.on('close', () => app.locals.relay.close())
+  // Pick up blocklist edits within a few seconds, without a restart.
+  const reload = setInterval(() => {
+    try { if (app.locals.reloadBlocklist()) console.error('Blocklist reloaded') } catch { console.error('Blocklist reload failed; keeping previous list') }
+  }, 5000)
+  reload.unref()
+  server.on('close', () => { clearInterval(reload); app.locals.relay.close() })
   server.on('error', () => {
     app.locals.relay.close()
     console.error('HTTP server failed')

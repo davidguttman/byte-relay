@@ -49,7 +49,7 @@ test('real ServerResponse delivers valid large frames after transient auto-cork 
     })
     const res = new ServerResponse(req)
     res.assignSocket(socket)
-    const { relay } = setup()
+    const { relay } = setup({ MAX_BODY_BYTES: 65536 })
     try {
       relay.subscribe(req, res)
       await new Promise(resolve => setImmediate(resolve))
@@ -93,7 +93,7 @@ test('connection bounds total, per source and per channel; rejected connections 
     assert.equal(denied.res.statusCode, 429)
     assert.equal(relay.stats().connections, 1)
     relay.close()
-    assert.deepEqual(relay.stats(), { connections: 0, channels: 0, sources: 0, requests: 0, rateSources: 0 })
+    assert.deepEqual(relay.stats(), { connections: 0, channels: 0, sources: 0, requests: 0, rateSources: 0, blocklistEntries: 0, dayFanoutBytes: 0 })
   }
 })
 
@@ -158,7 +158,7 @@ test('fanout accounting multiplies encoded bytes by subscribers and atomic rejec
 })
 
 test('admission rate and tracking maps are bounded, expire, and do not trust XFF', () => {
-  const { relay, advance } = setup({ REQUESTS_PER_SOURCE_PER_SECOND: 1, MAX_RATE_SOURCES: 1 })
+  const { relay, advance } = setup({ REQUESTS_PER_SOURCE_PER_SECOND: 1, REQUEST_BURST_PER_SOURCE: 1, SOURCE_FANOUT_BURST_BYTES: 65536, MAX_RATE_SOURCES: 1 })
   const a = pair(); a.req.headers['x-forwarded-for'] = '1.2.3.4'
   assert.equal(relay.admit(a.req, a.res), true)
   const b = pair(); b.req.headers['x-forwarded-for'] = '5.6.7.8'
@@ -243,7 +243,7 @@ test('raw body cap precedes serialization and worst-case newlines are budgeted b
 
 test('all numeric configuration fields enforce their bounds', () => {
   const numeric = Object.entries(loadConfig({})).filter(([, value]) => typeof value === 'number').map(([key]) => key)
-  assert.equal(numeric.length, 18)
+  assert.equal(numeric.length, 23)
   for (const key of numeric) {
     for (const value of ['', '0', '-1', 'NaN', 'Infinity', '9007199254740992']) {
       assert.throws(() => loadConfig({ [key]: value }), new RegExp(key))

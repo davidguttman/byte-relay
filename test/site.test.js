@@ -63,7 +63,7 @@ test('pages state the limits the process is actually running with', async () => 
   const app = createApp({ env: { MAX_BODY_BYTES: '131072', MAX_CONNECTIONS_PER_CHANNEL: '250', MAX_CONNECTIONS_PER_SOURCE: '33', REQUESTS_PER_SOURCE_PER_SECOND: '44', MAX_CONNECTION_MS: '3600000', HEARTBEAT_MS: '30000', SITE_ORIGIN: 'http://localhost:3000', SITE_CONTACT: 'abuse@example.com' } })
   try {
     const home = (await request(app, 'GET', '/')).body
-    for (const text of ['128 KiB', '<td>250</td>', '<td>33</td>', '44 per second', '1 hour, then reconnect', 'every 30 seconds', 'curl -N http://localhost:3000/']) assert.ok(home.includes(text), text)
+    for (const text of ['128 KiB', '<td>250</td>', '<td>33</td>', '44 per second, with bursts of 44', '1 hour, then reconnect', 'every 30 seconds', 'curl -N http://localhost:3000/']) assert.ok(home.includes(text), text)
     assert.doesNotMatch(home, /relay\.david\.app/)
     assert.match((await request(app, 'GET', '/about/terms')).body, /<a href="mailto:abuse@example\.com">abuse@example\.com<\/a>/)
     assert.match((await request(app, 'GET', '/about/faq')).body, /point at <code>localhost:3000<\/code>/)

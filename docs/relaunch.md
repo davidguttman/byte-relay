@@ -1,12 +1,12 @@
-# Relaunch as relay.david.app
+# Relaunch on its own domain
 
 State on 2026-12-18, and what is left. Nothing here has been deployed.
 
 ## Where things stand
 
 - `relay.thhis.com` (CNAME `apps.thhis.com`, 149.248.18.178, the shared Vultr/Coolify host) is serving the branch `security/node-24.24.0-deployed`: the 2022 code with a newer Node. None of the hardening merged to `main` in November is live. Observed from outside: `/health` returns pid, uptime and memory; `HEAD /:key` opens a stream; `OPTIONS` hangs with no response; 1 MiB bodies; no connection, rate or fanout limits; channel names are written to the application log.
-- `relay.david.app` has no DNS record yet. `david.app` has no MX record, so no `@david.app` mailbox exists.
-- This branch (`relaunch-david-app`) is `main` plus the public pages, trusted-proxy source identification, and IPv6 /64 grouping.
+- **The relay gets its own registrable domain, not a `david.app` subdomain** (decided 2026-12-18). Abuse blocklists and browser safe-browsing lists usually act on the whole registrable domain, and `david.app` also carries `share.`, `events.` and other unrelated services. The domain is not chosen yet; `SITE_ORIGIN` still defaults to `https://relay.david.app` and must be set (or the default changed) once it is.
+- This branch (`relaunch-david-app`) is `main` plus the public pages, trusted-proxy source identification, IPv6 /64 grouping, per-source byte budgets, a daily delivery cap, a reloadable blocklist, and tighter default limits.
 
 ## Before switching traffic
 
@@ -14,21 +14,35 @@ State on 2026-12-18, and what is left. Nothing here has been deployed.
 2. **Origin not reachable around the proxy.** The container port must not be published on the host.
 3. **Access logs.** Check what Traefik logs for this router and how long it is kept. `site/privacy.html` says channel names appear in access logs and deliberately states no retention period. Either add the real one or redact the path for this router and say so.
 4. **Edge settings for SSE.** No response buffering or compression on this router, and an idle timeout above the 15 s heartbeat. Check a stream survives 5 minutes through the real proxy.
-5. **Contact address.** Set `SITE_CONTACT`. Without it the terms and privacy pages point at the public GitHub issue tracker, which is wrong for abuse and legal notices.
+5. **Blocklist.** Mount a host file into the container and set `BLOCKLIST_FILE` to it, so an address or channel can be blocked by editing one file. It must exist before the first start; empty is fine.
+5a. **Contact address.** Set `SITE_CONTACT`. Without it the terms and privacy pages point at the public GitHub issue tracker, which is wrong for abuse and legal notices.
 6. **Terms.** Not reviewed by a lawyer. There is no governing-law clause; add one if wanted. The operator is named as "Superstruct"; replace with the full registered entity name if it has a suffix.
 7. **Deploy source.** Point the Coolify app at `main` once this is merged. Pick one build path (the deployed branch's commit message says Nixpacks; not confirmed in Coolify). `nixpacks.toml` on `main` pins Node 24.22.1 while the deployed branch pins 24.24.0. Bring the pin on `main` up to the patched release in both `nixpacks.toml` and the `Dockerfile` (with its checksum) before deploying, or the relaunch downgrades Node.
 8. **Monitoring.** An uptime check on `/health`, and a count of 429s at the edge.
 
 ## Switching
 
-1. Deploy the new build to the existing app, keeping `relay.thhis.com` attached. Existing clients keep working; the differences they can see are listed under "Compatibility changes" in `SECURITY.md` (64 KiB bodies, 5-minute connection lifetime, limits and 429s).
-2. Add `relay.david.app` as a second domain on the same app, create the DNS record, wait for the certificate.
+1. Deploy the new build to the existing app, keeping `relay.thhis.com` attached. Existing clients keep working; the differences they can see are listed under "Compatibility changes" in `SECURITY.md` (16 KiB bodies, 20 listeners per channel, 5-minute connection lifetime, limits and 429s). Anything currently sending bodies over 16 KiB through `relay.thhis.com` will start getting 413; there is no usage data to say whether anything does.
+2. Add the new domain as a second domain on the same app, create the DNS record, wait for the certificate, and set `SITE_ORIGIN`.
 3. Verify on the new name: home page, live demo, the two `curl` commands from the home page, `/health`.
 4. Keep `relay.thhis.com` as an alias with no redirect. A redirect would break `POST` clients and existing `EventSource` URLs for no gain.
 
+## Abuse and bandwidth
+
+Measured with real sockets, defaults, one address holding 20 listeners and posting maximum-size messages as fast as it is allowed for 6 seconds, with a second address exchanging small messages alongside:
+
+| Build | Abusive address pulled | Bystander's small messages |
+| --- | --- | --- |
+| `main` before these changes (64 KiB bodies) | 9.2 MiB/s, the entire shared budget | 12 of 12 delivered |
+| this branch (16 KiB bodies) | 0.21 MiB/s over the 6 s including its burst; 64 KiB/s sustained | 12 of 12 delivered |
+
+The bystander's small messages got through in both runs, because a tiny message fits in whatever is left of a token bucket; a bystander sending large messages on `main` would have been refused. What the change does is stop one address from taking the shared budget and running up bandwidth. Worst-case egress is now 50 GiB a day (`DAILY_FANOUT_BYTES`) instead of roughly 690 GiB.
+
+Not addressed in code: a distributed flood from many addresses (needs a network-level service in front, which would also see all traffic and change the privacy page), and use as a live command channel for malware (nothing is inspected; the blocklist and the abuse address are the response).
+
 ## Capacity
 
-Measured on this branch's relay code, one process, loopback, Node 26, a 32-core desktop (so: an upper bound on a small VPS, and no TLS or proxy in the path):
+Measured before the per-source budgets were added, with limits raised to their maximums, one process, loopback, Node 26, a 32-core desktop (so: an upper bound on a small VPS, and no TLS or proxy in the path):
 
 | Scenario | Result |
 | --- | --- |
