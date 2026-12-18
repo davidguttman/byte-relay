@@ -3,6 +3,7 @@
 const express = require('express')
 const { loadConfig } = require('./config')
 const { createRelay, reject } = require('./events')
+const { loadSite, sendPage, RESERVED } = require('./site')
 
 function readBody (req, res, relay, config) {
   let chunks = []
@@ -50,6 +51,7 @@ function createApp ({ env = process.env, clock } = {}) {
   const config = loadConfig(env)
   const app = express()
   const relay = createRelay(config, clock)
+  const site = loadSite(config)
   app.locals.relay = relay
   app.locals.config = config
   app.disable('x-powered-by')
@@ -75,6 +77,13 @@ function createApp ({ env = process.env, clock } = {}) {
       res.statusCode = 204; res.end(); return
     }
     if (req.method !== 'GET' && req.method !== 'POST') { reject(res, 405); return }
+    // Documentation pages and the two reserved names are never channels.
+    const page = site.get(req.path)
+    if (page || RESERVED.includes(req.path)) {
+      if (req.method !== 'GET') { reject(res, 405); return }
+      if (page) sendPage(res, page); else reject(res, 404)
+      return
+    }
     next()
   })
   app.param('key', (req, res, next, key) => {

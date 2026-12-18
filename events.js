@@ -2,6 +2,7 @@
 
 const { performance } = require('node:perf_hooks')
 const { encodeData } = require('./ssestream')
+const { createSourceResolver } = require('./source')
 
 const messages = {
   400: 'Bad request', 404: 'Not found', 405: 'Method not allowed',
@@ -42,7 +43,7 @@ function createRelay (config, clock = {}) {
   function pruneRates () {
     for (const [source, b] of rates) if (now() - b.at >= 1000) rates.delete(source)
   }
-  function sourceOf (req) { return req.socket.remoteAddress || 'unknown' }
+  const sourceOf = createSourceResolver(config.TRUSTED_PROXY_CIDRS)
   function sourceState (source) {
     if (!sources.has(source)) sources.set(source, { connections: 0, requests: 0 })
     return sources.get(source)

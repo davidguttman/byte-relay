@@ -25,6 +25,10 @@ npm start
 - Keys are one URL path parameter, decoded by Express, up to 256 UTF-8 bytes by default, without C0/C1 control characters. Ordinary existing keys remain valid, including `error`, `newListener`, `removeListener`, Unicode and punctuation. No forced new format. Routes are case-sensitive and do not accept trailing slashes. Query strings are ignored and query parsing is disabled.
 - `400` invalid input/path; `404` unknown route; `405` unsupported method (including HEAD); `408` body deadline; `413` body too large; `415` non-identity content encoding; `429` rate/capacity/budget exhausted; `503` closing. Compressed POST bodies are never inflated. Failures return fixed text, not keys, payloads, stacks or internals; rejected requests close HTTP keep-alive.
 
+## Documentation pages
+
+The process serves its own public pages from `site/`, loaded into memory at startup: `/` (home, with a live demo), `/about/faq`, `/about/terms`, `/about/privacy`, plus `/about/site.css`, `/about/demo.js` and `/robots.txt`. Channels are exactly one path segment, so `/` and everything under `/about/` never collided with a channel. `/robots.txt` and `/favicon.ico` are the only single-segment names removed from the channel namespace. Pages are GET-only, pass through the same admission limits as everything else, use a strict Content-Security-Policy (no inline script or style, no third-party requests), and print the limits the process is actually configured with. `{{TOKEN}}` placeholders in `site/*.html` are filled from configuration; an unknown token fails startup. When the terms or privacy text changes, update `UPDATED` in `site.js`.
+
 ## Limits and configuration
 
 Environment variables only: `.env` is not loaded automatically. All values below must be plain **positive decimal integers** within `config.js` upper bounds; empty, zero, negative, fractional, non-finite, exponential and oversized values fail startup. Unknown environment names are ignored. Limits are **per process**, not cluster-wide.
@@ -50,6 +54,16 @@ Environment variables only: `.env` is not loaded automatically. All values below
 | `BODY_TIMEOUT_MS` | 10000 | Absolute admitted-request deadline |
 | `HEADERS_TIMEOUT_MS` | 10000 | Bootstrap HTTP header deadline |
 
+Three optional non-numeric settings, also validated at startup:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `TRUSTED_PROXY_CIDRS` | empty (trust nothing) | Up to 16 comma-separated addresses/CIDRs of reverse proxies whose `X-Forwarded-For` is believed. IPv4 shorter than /8 and IPv6 shorter than /32 are refused |
+| `SITE_ORIGIN` | `https://relay.david.app` | Origin shown in documentation page examples |
+| `SITE_CONTACT` | empty (links to the issue tracker) | Abuse/contact email shown on the documentation pages |
+
+A "source" for per-source limits is an IPv4 address or an IPv6 /64.
+
 Token buckets permit a burst of up to one second of capacity, not strict fixed-window counts. Source rate entries expire after one idle second (the bucket refill period). Maintenance runs at most once a second; body/lifetime deadlines may therefore overrun by up to a second. A heartbeat is skipped if the fanout budget is exhausted. Initial `:ok` frames are bounded by admission and connection caps.
 
 The relay serializes a message **once** and budgets its actual encoded UTF-8 length times subscribers, before any delivery. Newline-heavy or invalid UTF-8 input can expand significantly. No application-side slow-reader queue exists: a `write()` returning false retains its already-accepted frame in Node's bounded writable backlog and waits for `drain`. Another publication or heartbeat before drain disconnects that subscriber without adding more data. A frame that would exceed the existing backlog plus next-frame cap also disconnects it, and the connection lifetime bounds stalled subscriptions. This deliberately favors bounded resource use over reliable delivery. Choose body, backlog, fanout and connection limits together; increasing them increases the worst-case memory and bandwidth footprint.
@@ -62,7 +76,7 @@ Bootstrap also limits HTTP headers to 8 KiB/50 fields, keep-alive idle time to 5
 - CapRover uses the checked-in `Dockerfile` via `captain-definition` `dockerfilePath`, not an obsolete Node 18 template. The Dockerfile checks the **same Node checksum**, installs locked dependencies without scripts, copies only runtime source, and runs as UID 10001. This Dockerfile is intentionally **amd64 only**. Its Debian OS base is a maintained tag, not digest-pinned: scan and refresh base packages as part of release operations. The allowlist `.dockerignore` excludes credentials and artifacts from build context.
 - One process only: channels, limits and subscriptions are in memory. Multiple replicas/workers do not share broadcasts or budgets. Redis was unused and is not configured. Do not add replicas expecting distributed behavior.
 - Terminate TLS at a trusted reverse proxy; disable response buffering/compression for SSE; allow long-lived responses but set connection/header/upload deadlines, body limits, and global/per-client rate/concurrency limits. Set the edge idle timeout above `HEARTBEAT_MS`, allowing for skipped heartbeats under budget pressure. Enforce edge limits on `/health` too.
-- **Proxy trust is always false**. Quotas use `req.socket.remoteAddress`, never user-controlled `X-Forwarded-For`. Behind a proxy, all its clients share that peer's quotas; tune source caps and enforce real client quotas at the edge. No environment flag enables arbitrary proxy trust. Any future trust configuration needs an explicit reviewed trusted-proxy topology.
+- **Proxy trust is off by default.** Quotas use `req.socket.remoteAddress`, never user-controlled `X-Forwarded-For`. Behind a proxy with no trust configured, **all of its clients share one source's quotas** (20 subscriptions and 20 requests/second for everyone combined, at defaults). Set `TRUSTED_PROXY_CIDRS` to the proxy's address or narrow network: `X-Forwarded-For` is then honored only on connections from those addresses and is read right to left, taking the first hop that is not a listed proxy, so a client cannot choose its identity by sending its own header. Missing or malformed headers fall back to the proxy's shared bucket. This is only correct if the listed proxy appends the real peer address and the origin is not reachable around it. Express `trust proxy` stays false; there is no trust-everything switch.
 - Restrict direct origin access to the proxy where appropriate. Configure edge access logs to omit/redact paths/query strings, and disable request/response body capture in proxies/APM. The app never logs keys/payloads, but URLs also reach browser history, intermediaries and infrastructure.
 - Set memory/CPU/file-descriptor/bandwidth budgets and monitor disconnects/429s at the edge without logging channel names. Reassess defaults against actual capacity and shared-NAT/proxy traffic.
 

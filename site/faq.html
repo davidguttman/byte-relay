@@ -1,0 +1,61 @@
+<h1>FAQ</h1>
+
+<h2 id="what">What is this?</h2>
+<p>A small relay. A <code>GET</code> on <code>{{ORIGIN}}/some-name</code> holds a connection open; a <code>POST</code> to the same URL is copied to every connection open at that moment. That's all of it. See the <a href="/">home page</a> for examples.</p>
+
+<h2 id="create">How do I create a channel?</h2>
+<p>You don't. A channel exists for as long as someone is listening to it. Use any name of up to {{MAX_KEY_BYTES}} bytes in a single path segment. Names are case sensitive, and a trailing slash is a different (invalid) path. <code>/health</code>, <code>/robots.txt</code> and <code>/favicon.ico</code> are the only names you can't use.</p>
+
+<h2 id="secret">Who can read my channel?</h2>
+<p>Anyone who knows or guesses the name. They can also publish to it, and you can't tell their messages from yours. Use a long random name such as <code>crypto.randomUUID()</code> so nobody stumbles onto it, and treat that as tidiness, not security. The name is part of the URL, which means it also lands in browser history, in proxy logs, and in <a href="/about/privacy">this server's access logs</a>.</p>
+
+<h2 id="encrypt">How do I make it private, then?</h2>
+<p>Encrypt in the client, and get the key to the other side some way that doesn't pass through the relay: a QR code, a link fragment, a paste. The relay then only carries ciphertext. A minimal browser version with AES-GCM:</p>
+<pre><code>// both sides share `key` (a CryptoKey) out of band
+async function seal (key, text) {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(text))
+  return btoa(String.fromCharCode(...iv, ...new Uint8Array(data)))
+}
+
+async function open (key, sealed) {
+  const bytes = Uint8Array.from(atob(sealed), c =&gt; c.charCodeAt(0))
+  const data = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, key, bytes.slice(12))
+  return new TextDecoder().decode(data)
+}</code></pre>
+<p>AES-GCM also rejects anything that was tampered with or forged by someone without the key. It does not stop an old message being replayed, so put a counter or timestamp inside the encrypted text if that matters to you.</p>
+
+<h2 id="delivery">Is delivery guaranteed?</h2>
+<p>No. Messages are never stored, so there is nothing to retry from. A message is lost if nobody is listening, if a listener is between reconnects, or if a listener is reading too slowly to keep up and gets disconnected. A <code>201</code> only means the relay accepted the message. If you need to know it arrived, have the receiver send an acknowledgement back on the channel.</p>
+
+<h2 id="lifetime">Why does my connection close every {{LIFETIME}}?</h2>
+<p>Every connection is closed after {{LIFETIME}} so that abandoned ones can't pile up. <code>EventSource</code> reconnects on its own, typically within a few seconds; with <code>curl</code> or your own client, loop and reconnect. Anything published during that gap is missed, which is one more reason to acknowledge messages you care about.</p>
+
+<h2 id="order">Do messages arrive in order?</h2>
+<p>Messages on one channel go out in the order the relay finished receiving them. Two publishers posting at the same moment can land in either order.</p>
+
+<h2 id="binary">Can I send binary data? JSON?</h2>
+<p>The body is decoded as UTF-8 text and delivered as a Server-Sent Event. JSON is fine as it is. Binary has to be encoded first (base64, hex), because bytes that aren't valid UTF-8 are replaced. Line breaks in the body are preserved, with <code>\r\n</code> and <code>\r</code> normalized to <code>\n</code>. Messages can be up to {{MAX_BODY}}.</p>
+
+<h2 id="headers">Can I send custom headers or cookies?</h2>
+<p>No custom headers from browsers: cross-origin requests are open to every origin, and the only request header allowed through a preflight is <code>Content-Type</code>. Nothing on this service reads cookies or credentials, and headers aren't forwarded to listeners. Only the body is.</p>
+
+<h2 id="limits">What are the limits?</h2>
+<p>Per IP address: {{PER_SOURCE}} open connections and {{RATE}} requests per second. Per channel: {{PER_CHANNEL}} listeners. Per message: {{MAX_BODY}}. IPv6 addresses are counted per /64 network. There are also shared ceilings on total connections, requests and bytes across all users, so on a busy day a <code>429</code> may not be about you. Everything that fails for capacity reasons returns <code>429</code> with a <code>Retry-After</code> header.</p>
+<p>People behind the same office network or carrier NAT share an IP address and so share those per-address limits.</p>
+
+<h2 id="production">Can I build a product on it?</h2>
+<p>You can, and you'd be depending on a free service with no uptime promise, no support and limits that can change. It suits prototypes, internal tools and the connection-setup step of something that then talks directly. If it becomes load-bearing for you, run your own: it's one small Node process and the <a href="{{REPO}}">source is MIT licensed</a>.</p>
+
+<h2 id="selfhost">How do I run my own?</h2>
+<pre><code>git clone {{REPO}}
+cd byte-relay
+npm ci --ignore-scripts
+npm start</code></pre>
+<p>The README covers configuration, and SECURITY.md covers what you need in front of it before exposing it to the internet.</p>
+
+<h2 id="old">What happened to relay.thhis.com?</h2>
+<p>Same service, new home. The old address still answers and behaves the same way, so nothing breaks, but new work should point at <code>{{HOST}}</code>.</p>
+
+<h2 id="abuse">How do I report abuse or a security problem?</h2>
+<p>Contact {{CONTACT}}. For a security problem, please don't post live channel names, payloads or working exploit traffic in public.</p>

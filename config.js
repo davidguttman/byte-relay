@@ -1,5 +1,7 @@
 'use strict'
 
+const net = require('node:net')
+
 // Explicit upper bounds prevent accidental effectively-unlimited deployments.
 const limits = {
   PORT: [3000, 65535],
@@ -22,6 +24,45 @@ const limits = {
   HEADERS_TIMEOUT_MS: [10000, 60000]
 }
 
+// Reverse proxies whose X-Forwarded-For is believed. Empty means none. Each
+// entry is an address or CIDR. Broad ranges are refused: this must name the
+// proxy, not "the internet".
+function parseTrustedProxies (value) {
+  if (value === undefined || value === '') return Object.freeze([])
+  const fail = () => { throw new Error('Invalid TRUSTED_PROXY_CIDRS: expected up to 16 comma-separated addresses or CIDRs (IPv4 /8 or longer, IPv6 /32 or longer)') }
+  if (typeof value !== 'string' || value.length > 1024) fail()
+  const entries = value.split(',').map(entry => entry.trim())
+  if (entries.length > 16) fail()
+  return Object.freeze(entries.map(entry => {
+    const [address, bits, extra] = entry.split('/')
+    const family = net.isIP(address)
+    if (!family || extra !== undefined) fail()
+    const width = family === 4 ? 32 : 128
+    if (bits !== undefined && !/^(0|[1-9]\d{0,2})$/.test(bits)) fail()
+    const prefix = bits === undefined ? width : Number(bits)
+    if (prefix > width || prefix < (family === 4 ? 8 : 32)) fail()
+    return Object.freeze({ address, prefix, family: family === 4 ? 'ipv4' : 'ipv6' })
+  }))
+}
+
+// Public origin shown in the documentation pages' examples.
+function parseOrigin (value) {
+  if (value === undefined || value === '') return 'https://relay.david.app'
+  let url
+  try { url = new URL(value) } catch { throw new Error('Invalid SITE_ORIGIN: expected an http(s) origin') }
+  if (!/^https?:$/.test(url.protocol) || url.origin !== value || value.length > 255) throw new Error('Invalid SITE_ORIGIN: expected an http(s) origin')
+  return value
+}
+
+// Optional abuse/contact address shown on the documentation pages.
+function parseContact (value) {
+  if (value === undefined || value === '') return ''
+  if (typeof value !== 'string' || value.length > 254 || !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(value)) {
+    throw new Error('Invalid SITE_CONTACT: expected an email address')
+  }
+  return value
+}
+
 function loadConfig (env = process.env) {
   const config = {}
   for (const [name, [fallback, max]] of Object.entries(limits)) {
@@ -31,6 +72,9 @@ function loadConfig (env = process.env) {
     }
     config[name] = Number(value)
   }
+  config.TRUSTED_PROXY_CIDRS = parseTrustedProxies(env.TRUSTED_PROXY_CIDRS)
+  config.SITE_ORIGIN = parseOrigin(env.SITE_ORIGIN)
+  config.SITE_CONTACT = parseContact(env.SITE_CONTACT)
   return Object.freeze(config)
 }
 

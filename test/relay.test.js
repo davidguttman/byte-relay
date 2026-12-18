@@ -242,7 +242,9 @@ test('raw body cap precedes serialization and worst-case newlines are budgeted b
 })
 
 test('all numeric configuration fields enforce their bounds', () => {
-  for (const key of Object.keys(loadConfig({}))) {
+  const numeric = Object.entries(loadConfig({})).filter(([, value]) => typeof value === 'number').map(([key]) => key)
+  assert.equal(numeric.length, 18)
+  for (const key of numeric) {
     for (const value of ['', '0', '-1', 'NaN', 'Infinity', '9007199254740992']) {
       assert.throws(() => loadConfig({ [key]: value }), new RegExp(key))
     }

@@ -1,0 +1,96 @@
+<section class="hero">
+<h1>POST to a URL.<br>Anyone listening on that URL gets it.</h1>
+<p class="lede">Byte Relay is a free, anonymous relay for small messages. Pick any channel name, listen to it with Server-Sent Events, and publish to it with a plain HTTP POST. No accounts, no API keys, no SDK, and nothing is stored.</p>
+</section>
+
+<section id="try" class="demo" hidden>
+<h2>Try it</h2>
+<p>This page is now listening on a fresh random channel. Send it something from here or from your terminal.</p>
+<pre><code id="demo-curl"></code></pre>
+<div class="row">
+<input id="demo-input" type="text" value="hello from the browser" maxlength="500" aria-label="Message to send">
+<button id="demo-send" type="button">Send</button>
+</div>
+<p id="demo-status" class="status" role="status">Connecting…</p>
+<ol id="demo-log" class="log" aria-live="polite"></ol>
+</section>
+
+<section id="quickstart">
+<h2>Quickstart</h2>
+<p>Two terminals. The channel is just a path, so make one up. Make it long and random: anyone who knows the name can read and write to it.</p>
+<pre><code># terminal 1: listen
+curl -N {{ORIGIN}}/my-channel-4f9a1c7e2b
+
+# terminal 2: send
+curl -d 'hello' {{ORIGIN}}/my-channel-4f9a1c7e2b</code></pre>
+<p>In a browser, no library needed:</p>
+<pre><code>const url = '{{ORIGIN}}/' + crypto.randomUUID()
+
+const events = new EventSource(url)
+events.onmessage = e =&gt; console.log(e.data)
+
+await fetch(url, { method: 'POST', body: JSON.stringify({ hi: 'there' }) })</code></pre>
+<p>Requests from any origin are allowed. <code>EventSource</code> reconnects by itself when a connection drops.</p>
+</section>
+
+<section id="uses">
+<h2>What it's good for</h2>
+<ul>
+<li>WebRTC signaling: swap offers and answers, then talk peer to peer.</li>
+<li>Pairing two devices, or handing something from a CLI to a browser tab.</li>
+<li>Pushing a webhook or a build result into a page that's open right now.</li>
+<li>Prototypes, demos, workshops and hack days, where standing up a server is the boring part.</li>
+</ul>
+<h2>What it isn't</h2>
+<ul>
+<li><strong>Not a queue.</strong> There is no history and no replay. If nobody is listening when you publish, the message is gone.</li>
+<li><strong>Not guaranteed.</strong> A <code>201</code> means accepted, not delivered. Slow or reconnecting listeners miss messages.</li>
+<li><strong>Not private.</strong> A channel name is a label, not a password. If the content matters, <a href="/about/faq#encrypt">encrypt it yourself</a>.</li>
+<li><strong>Not an SLA.</strong> It's free and best effort. Don't put it under anything that has to work.</li>
+</ul>
+</section>
+
+<section id="api">
+<h2>The whole API</h2>
+<dl class="api">
+<dt><code>GET /:channel</code></dt>
+<dd>Opens a <code>text/event-stream</code>. You get an <code>:ok</code> comment straight away, a heartbeat comment every {{HEARTBEAT}}, and one <code>data:</code> event per published message.</dd>
+<dt><code>POST /:channel</code></dt>
+<dd>Sends the request body to everyone currently listening. Any content type. The body is treated as UTF-8 text, so encode binary first (base64 works). Returns <code>201</code> with an empty body.</dd>
+<dt><code>GET /health</code></dt>
+<dd>Returns <code>{"status":"ok"}</code>.</dd>
+</dl>
+
+<h2 id="limits">Limits</h2>
+<table>
+<tbody>
+<tr><th scope="row">Message size</th><td>{{MAX_BODY}}</td></tr>
+<tr><th scope="row">Channel name</th><td>one path segment, up to {{MAX_KEY_BYTES}} bytes</td></tr>
+<tr><th scope="row">Listeners per channel</th><td>{{PER_CHANNEL}}</td></tr>
+<tr><th scope="row">Open connections per IP address</th><td>{{PER_SOURCE}}</td></tr>
+<tr><th scope="row">Requests per IP address</th><td>{{RATE}} per second</td></tr>
+<tr><th scope="row">Connection lifetime</th><td>{{LIFETIME}}, then reconnect</td></tr>
+</tbody>
+</table>
+<p>Go over a limit and you get a <code>429</code> with <code>Retry-After</code>. There are also shared limits across everyone, so under heavy load you can see a <code>429</code> without having done anything wrong. Back off and retry.</p>
+
+<h2 id="status">Status codes</h2>
+<table>
+<tbody>
+<tr><th scope="row"><code>201</code></th><td>Accepted for best-effort delivery, including when nobody is listening.</td></tr>
+<tr><th scope="row"><code>400</code></th><td>Bad channel name or malformed request.</td></tr>
+<tr><th scope="row"><code>404</code></th><td>Not a channel. Channels are a single path segment with no trailing slash.</td></tr>
+<tr><th scope="row"><code>405</code></th><td>Only <code>GET</code>, <code>POST</code> and <code>OPTIONS</code> are supported.</td></tr>
+<tr><th scope="row"><code>408</code></th><td>The upload took too long.</td></tr>
+<tr><th scope="row"><code>413</code></th><td>Message larger than {{MAX_BODY}}.</td></tr>
+<tr><th scope="row"><code>415</code></th><td>Compressed request bodies aren't accepted.</td></tr>
+<tr><th scope="row"><code>429</code></th><td>A rate or capacity limit was hit.</td></tr>
+<tr><th scope="row"><code>503</code></th><td>The relay is restarting. Reconnect.</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="rules">
+<h2>House rules</h2>
+<p>Don't use it for anything illegal, for malware, or to hammer someone else's channel, and don't send secrets in the clear. It can be rate limited, blocked or switched off at any time. The full version is in the <a href="/about/terms">terms</a>, and what the relay can see is in the <a href="/about/privacy">privacy notes</a>. More detail in the <a href="/about/faq">FAQ</a>.</p>
+</section>

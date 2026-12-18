@@ -5,5 +5,9 @@
 !config.js
 !events.js
 !index.js
+!site.js
+!source.js
+!site
+!site/**
 !ssestream.js
 !Dockerfile
