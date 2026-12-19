@@ -16,7 +16,7 @@
 <p>The one thing kept on disk is a blocklist: addresses, address ranges and channel names that have been blocked for abuse.</p>
 
 <h2>Access logs</h2>
-<p>The web server in front of the relay keeps ordinary access logs: time, IP address, HTTP method, the URL path, response status, response size and user agent. <strong>The URL path is the channel name</strong>, so channel names appear in these logs alongside the address that used them. Message bodies do not. The logs are used to keep the service running and to deal with abuse, and are not shared or sold.</p>
+<p>The web server in front of the relay keeps ordinary access logs: time, IP address, HTTP method, the URL path, response status, response size and user agent. <strong>The URL path is the channel name</strong>, so channel names appear in these logs alongside the address that used them. Message bodies do not. The logs are used to keep the service running and to deal with abuse, and are not shared or sold. They stay on the server, are rotated automatically by size, and at current traffic cover only the last few days.</p>
 <p>This is the reason not to put anything secret in a channel name.</p>
 
 <h2>What the relay cannot do for you</h2>
