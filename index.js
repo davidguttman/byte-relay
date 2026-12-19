@@ -28,15 +28,34 @@ function start () {
     console.error('HTTP server failed')
     process.exitCode = 1
   })
+  server.relay = app.locals.relay
   server.listen(config.PORT)
   return server
 }
 
+// Node running as PID 1 in a container ignores SIGTERM unless it is handled,
+// so without this a stop waits out the whole grace period and is then killed.
+// Subscribers are disconnected (they reconnect) and nothing new is accepted.
+function shutdown (server, relay) {
+  relay.close()
+  server.close()
+  server.closeAllConnections?.()
+}
+
 if (require.main === module) {
-  try { start() } catch {
+  try {
+    const server = start()
+    for (const signal of ['SIGTERM', 'SIGINT']) {
+      process.once(signal, () => {
+        console.error('Shutting down')
+        shutdown(server, server.relay)
+        setTimeout(() => process.exit(0), 3000).unref()
+      })
+    }
+  } catch {
     console.error('Invalid configuration or startup failure')
     process.exitCode = 1
   }
 }
 
-module.exports = { start }
+module.exports = { start, shutdown }

@@ -127,6 +127,21 @@ test('bootstrap imports never listen and HTTP hardening uses validated config', 
   } finally { http.createServer = original }
 })
 
+test('shutdown closes the relay and every connection so a container stop is immediate', async () => {
+  const { shutdown } = require('../index')
+  const app = setup()
+  const sub = await request(app, 'GET', '/c')
+  let closed = false
+  sub.res.destroy = () => { closed = true; sub.res.emit('close'); return sub.res }
+  const calls = []
+  shutdown({ close () { calls.push('close') }, closeAllConnections () { calls.push('closeAll') } }, app.locals.relay)
+  assert.deepEqual(calls, ['close', 'closeAll'])
+  assert.equal(closed, true)
+  assert.equal(app.locals.relay.stats().connections, 0)
+  assert.equal((await request(app, 'POST', '/c', ['late'])).res.statusCode, 503)
+  assert.doesNotThrow(() => shutdown({ close () {} }, app.locals.relay))
+})
+
 test('incomplete request close releases body and admission without relying on aborted', () => {
   const app = setup()
   const req = new http.IncomingMessage({ remoteAddress: '127.0.0.1' })

@@ -27,7 +27,9 @@ On the host, edit `/data/coolify/bouncebyte/blocklist.txt`: one entry per line, 
 
 ## Deploying
 
-Merging to `main` fires a Coolify webhook deployment. The webhook deployments of PR #1 (November) and PR #2 both failed within seconds while the app was on Nixpacks, which is why the November hardening never went live; PR #2 was deployed with a manual Redeploy. Check the deployment list after a merge, and use Redeploy if the webhook one failed. A deploy replaces the container, so every listener is disconnected and reconnects, and the daily delivery counter resets.
+Merging to `main` fires a Coolify webhook deployment. (Webhook deployments failed while the app was on Nixpacks, which is why the November hardening never went live; they work on the Dockerfile build.)
+
+The app is set to **Consistent name (no rolling updates)** under Advanced > Container naming. A deploy builds the new image, stops the old container, then starts the new one. There is a short window where requests fail with a gateway error instead of two containers answering at once. Two containers at once is worse for a relay: a publisher on one cannot reach a listener on the other, and still gets a 201. The process handles SIGTERM, so the stop itself takes well under a second; without the handler Node as PID 1 ignored the signal and each stop waited out the full grace period. Every deploy disconnects all listeners, who reconnect, and resets the daily delivery counter.
 
 ## Verified on the live site, 2026-12-19
 
