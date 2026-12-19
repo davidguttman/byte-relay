@@ -3,6 +3,9 @@
 const express = require('express')
 const { loadConfig } = require('./config')
 const { createRelay, reject } = require('./events')
+const { loadSite, sendPage, RESERVED } = require('./site')
+const { parseBlocklist } = require('./blocklist')
+const fs = require('node:fs')
 
 function readBody (req, res, relay, config) {
   let chunks = []
@@ -25,7 +28,7 @@ function readBody (req, res, relay, config) {
   function onData (chunk) {
     size += chunk.length
     if (size > config.MAX_BODY_BYTES) { fail(413); return }
-    if (!relay.consumeBytes(chunk.length)) { fail(429); return }
+    if (!relay.consumeBytes(chunk.length, relay.sourceOf(req))) { fail(429); return }
     chunks.push(chunk)
   }
   function onEnd () {
@@ -33,7 +36,7 @@ function readBody (req, res, relay, config) {
     try {
       const body = Buffer.concat(chunks, size)
       cleanup()
-      const status = relay.publish(req.params.key, body)
+      const status = relay.publish(req.params.key, body, relay.sourceOf(req))
       if (status !== 201) { reject(res, status); return }
       res.statusCode = 201
       res.end()
@@ -50,6 +53,20 @@ function createApp ({ env = process.env, clock } = {}) {
   const config = loadConfig(env)
   const app = express()
   const relay = createRelay(config, clock)
+  const site = loadSite(config)
+  // Startup fails on a missing or invalid blocklist. A later bad edit keeps the
+  // list that was already loaded.
+  let blocklistStamp = ''
+  function loadBlocklist () {
+    const stat = fs.statSync(config.BLOCKLIST_FILE)
+    const stamp = `${stat.mtimeMs}:${stat.size}`
+    if (stamp === blocklistStamp) return false
+    relay.setBlocklist(parseBlocklist(fs.readFileSync(config.BLOCKLIST_FILE, 'utf8')))
+    blocklistStamp = stamp
+    return true
+  }
+  if (config.BLOCKLIST_FILE) loadBlocklist()
+  app.locals.reloadBlocklist = config.BLOCKLIST_FILE ? loadBlocklist : () => false
   app.locals.relay = relay
   app.locals.config = config
   app.disable('x-powered-by')
@@ -75,6 +92,13 @@ function createApp ({ env = process.env, clock } = {}) {
       res.statusCode = 204; res.end(); return
     }
     if (req.method !== 'GET' && req.method !== 'POST') { reject(res, 405); return }
+    // Documentation pages and the two reserved names are never channels.
+    const page = site.get(req.path)
+    if (page || RESERVED.includes(req.path)) {
+      if (req.method !== 'GET') { reject(res, 405); return }
+      if (page) sendPage(res, page); else reject(res, 404)
+      return
+    }
     next()
   })
   app.param('key', (req, res, next, key) => {

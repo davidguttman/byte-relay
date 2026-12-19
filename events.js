@@ -2,9 +2,11 @@
 
 const { performance } = require('node:perf_hooks')
 const { encodeData } = require('./ssestream')
+const { createSourceResolver } = require('./source')
+const blocklist = require('./blocklist')
 
 const messages = {
-  400: 'Bad request', 404: 'Not found', 405: 'Method not allowed',
+  400: 'Bad request', 403: 'Blocked', 404: 'Not found', 405: 'Method not allowed',
   408: 'Request timeout', 413: 'Payload too large', 415: 'Unsupported content encoding',
   429: 'Rate or capacity limit exceeded', 500: 'Internal server error', 503: 'Service unavailable'
 }
@@ -21,28 +23,73 @@ function reject (res, status) {
 
 function createRelay (config, clock = {}) {
   const now = clock.now || (() => performance.now())
+  const today = clock.day || (() => Math.floor(Date.now() / 86400000)) // UTC day number
   const channels = new Map()
   const sources = new Map()
   const rates = new Map()
   const connections = new Set()
   const requests = new Set()
   let closed = false
-  function bucket (capacity) { return { capacity, tokens: capacity, at: now() } }
+  let blocked = blocklist.empty
+  let day = today()
+  let dayBytes = 0
+  // A bucket holds at most `capacity` tokens (the burst) and refills at
+  // `perSecond`. With one argument the burst is one second's worth.
+  function bucket (capacity, perSecond = capacity) { return { capacity, perSecond, tokens: capacity, at: now() } }
   const globalRate = bucket(config.GLOBAL_REQUESTS_PER_SECOND)
   const ingress = bucket(config.GLOBAL_BODY_BYTES_PER_SECOND)
   const egress = bucket(config.GLOBAL_FANOUT_BYTES_PER_SECOND)
-  function take (b, amount) {
+  function refresh (b) {
     const time = now()
-    b.tokens = Math.min(b.capacity, b.tokens + Math.max(0, time - b.at) * b.capacity / 1000)
+    b.tokens = Math.min(b.capacity, b.tokens + Math.max(0, time - b.at) * b.perSecond / 1000)
     b.at = time
+  }
+  function take (b, amount) {
+    refresh(b)
     if (amount > b.tokens) return false
     b.tokens -= amount
     return true
   }
-  function pruneRates () {
-    for (const [source, b] of rates) if (now() - b.at >= 1000) rates.delete(source)
+  // All-or-nothing across several buckets, so a request refused by one budget
+  // does not drain another.
+  function takeAll (pairs) {
+    for (const [b, amount] of pairs) { refresh(b); if (amount > b.tokens) return false }
+    for (const [b, amount] of pairs) b.tokens -= amount
+    return true
   }
-  function sourceOf (req) { return req.socket.remoteAddress || 'unknown' }
+
+  // Per-source budgets: requests, uploaded bytes, and delivered bytes (a
+  // publisher is charged its message size times the number of listeners).
+  const requestBurst = Math.max(config.REQUEST_BURST_PER_SOURCE, config.REQUESTS_PER_SOURCE_PER_SECOND)
+  const bodyBurst = Math.max(config.SOURCE_BODY_BYTES_PER_SECOND, config.MAX_BODY_BYTES)
+  const fanoutBurst = Math.max(config.SOURCE_FANOUT_BURST_BYTES, config.SOURCE_FANOUT_BYTES_PER_SECOND)
+  // An idle entry is forgotten once every bucket in it would be full again.
+  const rateTtl = 1000 * Math.max(
+    requestBurst / config.REQUESTS_PER_SOURCE_PER_SECOND,
+    bodyBurst / config.SOURCE_BODY_BYTES_PER_SECOND,
+    fanoutBurst / config.SOURCE_FANOUT_BYTES_PER_SECOND)
+  function pruneRates () {
+    const time = now()
+    for (const [source, rate] of rates) if (time - rate.seen >= rateTtl) rates.delete(source)
+  }
+  function rateOf (source) {
+    let rate = rates.get(source)
+    if (!rate) {
+      if (rates.size >= config.MAX_RATE_SOURCES) pruneRates()
+      if (rates.size >= config.MAX_RATE_SOURCES) return null
+      rate = {
+        requests: bucket(requestBurst, config.REQUESTS_PER_SOURCE_PER_SECOND),
+        body: bucket(bodyBurst, config.SOURCE_BODY_BYTES_PER_SECOND),
+        fanout: bucket(fanoutBurst, config.SOURCE_FANOUT_BYTES_PER_SECOND),
+        seen: now()
+      }
+      rates.set(source, rate)
+    }
+    rate.seen = now()
+    return rate
+  }
+  const resolveSource = createSourceResolver(config.TRUSTED_PROXY_CIDRS)
+  function sourceOf (req) { return req.relaySource || (req.relaySource = resolveSource(req)) }
   function sourceState (source) {
     if (!sources.has(source)) sources.set(source, { connections: 0, requests: 0 })
     return sources.get(source)
@@ -51,14 +98,12 @@ function createRelay (config, clock = {}) {
 
   function admit (req, res) {
     if (closed) { reject(res, 503); return false }
-    if (!take(globalRate, 1)) { reject(res, 429); return false }
     const source = sourceOf(req)
-    if (!rates.has(source)) {
-      if (rates.size >= config.MAX_RATE_SOURCES) pruneRates()
-      if (rates.size >= config.MAX_RATE_SOURCES) { reject(res, 429); return false }
-      rates.set(source, bucket(config.REQUESTS_PER_SOURCE_PER_SECOND))
-    }
-    if (!take(rates.get(source), 1)) { reject(res, 429); return false }
+    // Blocked sources are refused before they can spend anyone's budget.
+    if (blocked.source(source)) { reject(res, 403); return false }
+    if (!take(globalRate, 1)) { reject(res, 429); return false }
+    const rate = rateOf(source)
+    if (!rate || !take(rate.requests, 1)) { reject(res, 429); return false }
     const state = sources.get(source)
     if (requests.size >= config.MAX_REQUESTS || (state && state.requests >= config.MAX_REQUESTS_PER_SOURCE)) {
       reject(res, 429); return false
@@ -85,6 +130,7 @@ function createRelay (config, clock = {}) {
     if (closed) { reject(res, 503); return }
     const key = req.params.key
     const source = sourceOf(req)
+    if (blocked.channel(key) || blocked.source(source)) { reject(res, 403); return }
     const state = sources.get(source)
     if (connections.size >= config.MAX_CONNECTIONS ||
       (state && state.connections >= config.MAX_CONNECTIONS_PER_SOURCE) ||
@@ -94,7 +140,7 @@ function createRelay (config, clock = {}) {
     const current = sourceState(source)
     current.connections++
     let backpressured = false
-    const client = { req, res, started: now(), heartbeat: now(), cleanup, send }
+    const client = { req, res, key, source, started: now(), heartbeat: now(), cleanup, send }
     connections.add(client)
     if (!channels.has(key)) channels.set(key, new Set())
     channels.get(key).add(client)
@@ -136,16 +182,46 @@ function createRelay (config, clock = {}) {
     } catch { disconnect() }
   }
 
-  function publish (key, body) {
+  // `source` is the publisher's source key. The HTTP layer always passes it.
+  function publish (key, body, source) {
     if (closed) return 503
+    if (blocked.channel(key)) return 403
     if (body.length > config.MAX_BODY_BYTES) return 413
     const members = channels.get(key)
     if (!members?.size) return 201
     const frame = encodeData(body) // Once, not once per subscriber.
     const bytes = Buffer.byteLength(frame)
-    if (!take(egress, bytes * members.size)) return 429
+    const cost = bytes * members.size
+    if (today() !== day) { day = today(); dayBytes = 0 }
+    if (dayBytes + cost > config.DAILY_FANOUT_BYTES) return 429
+    const budgets = [[egress, cost]]
+    if (source !== undefined) {
+      const rate = rateOf(source)
+      if (!rate) return 429
+      budgets.unshift([rate.fanout, cost])
+    }
+    if (!takeAll(budgets)) return 429
+    dayBytes += cost
     for (const client of members) client.send(frame, bytes)
     return 201
+  }
+
+  function consumeBytes (bytes, source) {
+    const budgets = [[ingress, bytes]]
+    if (source !== undefined) {
+      const rate = rateOf(source)
+      if (!rate) return false
+      budgets.unshift([rate.body, bytes])
+    }
+    return takeAll(budgets)
+  }
+
+  // Replaces the blocklist and drops anything already connected that it covers.
+  function setBlocklist (next) {
+    blocked = next || blocklist.empty
+    for (const client of connections) {
+      if (blocked.channel(client.key) || blocked.source(client.source)) { client.cleanup(); client.res.destroy() }
+    }
   }
 
   const interval = (clock.setInterval || setInterval)(() => {
@@ -166,9 +242,8 @@ function createRelay (config, clock = {}) {
   interval.unref?.()
 
   return {
-    admit, subscribe, publish,
-    consumeBytes: bytes => take(ingress, bytes),
-    stats: () => ({ connections: connections.size, channels: channels.size, sources: sources.size, requests: requests.size, rateSources: rates.size }),
+    admit, subscribe, publish, consumeBytes, setBlocklist, sourceOf,
+    stats: () => ({ connections: connections.size, channels: channels.size, sources: sources.size, requests: requests.size, rateSources: rates.size, blocklistEntries: blocked.entries, dayFanoutBytes: today() === day ? dayBytes : 0 }),
     close () {
       closed = true
       ;(clock.clearInterval || clearInterval)(interval)

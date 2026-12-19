@@ -1,0 +1,35 @@
+<h1>Privacy</h1>
+<p class="meta">Last updated {{UPDATED}}</p>
+
+<p>Short version: there are no accounts, no cookies, no analytics and no trackers. Messages pass through memory and are not kept. The server does see your IP address and the channel names you use, and its access logs record them.</p>
+
+<h2>What the relay handles</h2>
+<dl class="api">
+<dt>Message bodies</dt>
+<dd>Held in memory only for as long as it takes to pass them to the current listeners. They are never written to disk and never logged.</dd>
+<dt>Channel names</dt>
+<dd>Kept in memory while at least one listener is connected, then forgotten. The relay itself does not log them. See the next section for the logs that do.</dd>
+<dt>IP addresses</dt>
+<dd>Used to enforce per-address limits. The relay keeps a counter per address (per /64 network for IPv6) in memory. It is dropped about a second after your last request, or when your last connection closes.</dd>
+</dl>
+<p>A restart of the relay erases all of the above.</p>
+<p>The one thing kept on disk is a blocklist: addresses, address ranges and channel names that have been blocked for abuse.</p>
+
+<h2>Access logs</h2>
+<p>The web server in front of the relay keeps ordinary access logs: time, IP address, HTTP method, the URL path, response status, response size and user agent. <strong>The URL path is the channel name</strong>, so channel names appear in these logs alongside the address that used them. Message bodies do not. The logs are used to keep the service running and to deal with abuse, and are not shared or sold.</p>
+<p>This is the reason not to put anything secret in a channel name.</p>
+
+<h2>What the relay cannot do for you</h2>
+<p>Channels are open. Anyone who has the name can read what is sent while they are connected, and whoever runs the server could in principle read traffic as it passes. If your messages are sensitive, <a href="/about/faq#encrypt">encrypt them in your client</a>, and the relay will only ever see ciphertext.</p>
+
+<h2>Other parties</h2>
+<p>The service runs on a rented server at a commercial hosting provider, which carries the network traffic like any host does. Nothing is sent to advertising, analytics or data-broker services, and the pages on this site load no third-party resources.</p>
+
+<h2>Legal requests</h2>
+<p>We will respond to valid legal process. What exists to hand over is the access logs described above for the period they are kept. Message contents do not exist to be handed over.</p>
+
+<h2>Children</h2>
+<p>This is a developer tool and is not directed at children under 13.</p>
+
+<h2>Changes and contact</h2>
+<p>If this changes, the date at the top changes with it. Questions or requests about your data: {{CONTACT}}.</p>
