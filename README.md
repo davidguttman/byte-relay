@@ -1,4 +1,6 @@
-# Byte Relay
+# BounceByte
+
+Formerly Byte Relay. The repository and package are still named `byte-relay`.
 
 A small, **anonymous, single-process, best-effort broadcast relay**. A GET subscribes to a channel over Server-Sent Events (SSE); a POST broadcasts its raw body to currently connected subscribers of the same channel. CORS is deliberately open. **Channel keys are not authentication.** Read [SECURITY.md](SECURITY.md) before exposing it publicly.
 
@@ -65,7 +67,7 @@ Three optional non-numeric settings, also validated at startup:
 | --- | --- | --- |
 | `TRUSTED_PROXY_CIDRS` | empty (trust nothing) | Up to 16 comma-separated addresses/CIDRs of reverse proxies whose `X-Forwarded-For` is believed. IPv4 shorter than /8 and IPv6 shorter than /32 are refused |
 | `BLOCKLIST_FILE` | empty (no blocklist) | Absolute path to a blocklist file, re-read within 5 seconds of a change |
-| `SITE_ORIGIN` | `https://relay.david.app` | Origin shown in documentation page examples |
+| `SITE_ORIGIN` | `https://bouncebyte.dev` | Origin shown in documentation page examples |
 | `SITE_CONTACT` | empty (links to the issue tracker) | Abuse/contact email shown on the documentation pages |
 
 A "source" for per-source limits is an IPv4 address or an IPv6 /64.

@@ -12,10 +12,10 @@ const UPDATED = '18 December 2026'
 // can never collide with a channel. /robots.txt and /favicon.ico are the only
 // single-segment names taken away from the channel namespace.
 const pages = [
-  ['/', 'index.html', 'Byte Relay: POST to a URL, anyone listening gets it', 'A free, anonymous relay for small messages. Subscribe with Server-Sent Events, publish with an HTTP POST. No accounts, no keys, nothing stored.', true],
-  ['/about/faq', 'faq.html', 'FAQ · Byte Relay', 'How Byte Relay works, what it guarantees, and what it does not.'],
-  ['/about/terms', 'terms.html', 'Terms of use · Byte Relay', 'The rules for using Byte Relay.'],
-  ['/about/privacy', 'privacy.html', 'Privacy · Byte Relay', 'What Byte Relay sees, keeps and logs.']
+  ['/', 'index.html', 'BounceByte: POST to a URL, anyone listening gets it', 'A free, anonymous relay for small messages. Subscribe with Server-Sent Events, publish with an HTTP POST. No accounts, no keys, nothing stored.', true],
+  ['/about/faq', 'faq.html', 'FAQ · BounceByte', 'How BounceByte works, what it guarantees, and what it does not.'],
+  ['/about/terms', 'terms.html', 'Terms of use · BounceByte', 'The rules for using BounceByte.'],
+  ['/about/privacy', 'privacy.html', 'Privacy · BounceByte', 'What BounceByte sees, keeps and logs.']
 ]
 const CSP = "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
@@ -42,7 +42,7 @@ function layout ({ title, description, body, script }) {
 </head>
 <body>
 <header>
-<a class="brand" href="/">Byte Relay</a>
+<a class="brand" href="/">BounceByte</a>
 <nav><a href="/about/faq">FAQ</a><a href="/about/terms">Terms</a><a href="/about/privacy">Privacy</a><a href="${REPO}">Source</a></nav>
 </header>
 <main>

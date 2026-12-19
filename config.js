@@ -60,7 +60,7 @@ function parsePath (value) {
 
 // Public origin shown in the documentation pages' examples.
 function parseOrigin (value) {
-  if (value === undefined || value === '') return 'https://relay.david.app'
+  if (value === undefined || value === '') return 'https://bouncebyte.dev'
   let url
   try { url = new URL(value) } catch { throw new Error('Invalid SITE_ORIGIN: expected an http(s) origin') }
   if (!/^https?:$/.test(url.protocol) || url.origin !== value || value.length > 255) throw new Error('Invalid SITE_ORIGIN: expected an http(s) origin')

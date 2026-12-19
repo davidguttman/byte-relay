@@ -64,7 +64,7 @@ test('pages state the limits the process is actually running with', async () => 
   try {
     const home = (await request(app, 'GET', '/')).body
     for (const text of ['128 KiB', '<td>250</td>', '<td>33</td>', '44 per second, with bursts of 44', '1 hour, then reconnect', 'every 30 seconds', 'curl -N http://localhost:3000/']) assert.ok(home.includes(text), text)
-    assert.doesNotMatch(home, /relay\.david\.app/)
+    assert.doesNotMatch(home, /bouncebyte\.dev/)
     assert.match((await request(app, 'GET', '/about/terms')).body, /<a href="mailto:abuse@example\.com">abuse@example\.com<\/a>/)
     assert.match((await request(app, 'GET', '/about/faq')).body, /point at <code>localhost:3000<\/code>/)
   } finally { app.locals.relay.close() }
@@ -94,7 +94,7 @@ test('site paths are not channels, stay GET-only, and remain under admission lim
 })
 
 test('site configuration fails closed', () => {
-  for (const env of [{ SITE_ORIGIN: 'relay.david.app' }, { SITE_ORIGIN: 'https://relay.david.app/' }, { SITE_ORIGIN: 'javascript:alert(1)' }, { SITE_CONTACT: 'nope' }, { SITE_CONTACT: 'a@b.co"><script>' }]) {
+  for (const env of [{ SITE_ORIGIN: 'bouncebyte.dev' }, { SITE_ORIGIN: 'https://bouncebyte.dev/' }, { SITE_ORIGIN: 'javascript:alert(1)' }, { SITE_CONTACT: 'nope' }, { SITE_CONTACT: 'a@b.co"><script>' }]) {
     assert.throws(() => loadConfig(env), /Invalid SITE_/, JSON.stringify(env))
   }
 })

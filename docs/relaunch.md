@@ -1,11 +1,11 @@
-# Relaunch on its own domain
+# Relaunch as BounceByte on bouncebyte.dev
 
 State on 2026-12-18, and what is left. Nothing here has been deployed.
 
 ## Where things stand
 
 - `relay.thhis.com` (CNAME `apps.thhis.com`, 149.248.18.178, the shared Vultr/Coolify host) is serving the branch `security/node-24.24.0-deployed`: the 2022 code with a newer Node. None of the hardening merged to `main` in November is live. Observed from outside: `/health` returns pid, uptime and memory; `HEAD /:key` opens a stream; `OPTIONS` hangs with no response; 1 MiB bodies; no connection, rate or fanout limits; channel names are written to the application log.
-- **The relay gets its own registrable domain, not a `david.app` subdomain** (decided 2026-12-18). Abuse blocklists and browser safe-browsing lists usually act on the whole registrable domain, and `david.app` also carries `share.`, `events.` and other unrelated services. The domain is not chosen yet; `SITE_ORIGIN` still defaults to `https://relay.david.app` and must be set (or the default changed) once it is.
+- **The relay gets its own registrable domain, not a `david.app` subdomain** (decided 2026-12-18). Abuse blocklists and browser safe-browsing lists usually act on the whole registrable domain, and `david.app` also carries `share.`, `events.` and other unrelated services. The product is renamed BounceByte and the domain is `bouncebyte.dev` (chosen 2026-12-19; registration and DNS not verified here). `SITE_ORIGIN` defaults to `https://bouncebyte.dev`. `.dev` is HSTS-preloaded, so browsers only ever use HTTPS for it. The repository and npm package are still named `byte-relay`.
 - This branch (`relaunch-david-app`) is `main` plus the public pages, trusted-proxy source identification, IPv6 /64 grouping, per-source byte budgets, a daily delivery cap, a reloadable blocklist, and tighter default limits.
 
 ## Before switching traffic
