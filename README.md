@@ -6,7 +6,7 @@ A small, **anonymous, single-process, best-effort broadcast relay**. A GET subsc
 
 ## Run and test
 
-Use Node `>=24.22.1 <25` (deployment pins `24.22.1`):
+Use Node `>=24.24.0 <25` (deployment pins `24.24.0`):
 
 ```sh
 npm ci --ignore-scripts
@@ -86,7 +86,7 @@ Bootstrap also limits HTTP headers to 8 KiB/50 fields, keep-alive idle time to 5
 
 ## Deployment
 
-- Nixpacks retains the checksum-pinned upstream Node 24.22.1 Linux x64 download; installs use `npm ci --omit=dev --ignore-scripts`.
+- Nixpacks retains the checksum-pinned upstream Node 24.24.0 Linux x64 download; installs use `npm ci --omit=dev --ignore-scripts`.
 - CapRover uses the checked-in `Dockerfile` via `captain-definition` `dockerfilePath`, not an obsolete Node 18 template. The Dockerfile checks the **same Node checksum**, installs locked dependencies without scripts, copies only runtime source, and runs as UID 10001. This Dockerfile is intentionally **amd64 only**. Its Debian OS base is a maintained tag, not digest-pinned: scan and refresh base packages as part of release operations. The allowlist `.dockerignore` excludes credentials and artifacts from build context.
 - One process only: channels, limits and subscriptions are in memory. Multiple replicas/workers do not share broadcasts or budgets. Redis was unused and is not configured. Do not add replicas expecting distributed behavior.
 - Terminate TLS at a trusted reverse proxy; disable response buffering/compression for SSE; allow long-lived responses but set connection/header/upload deadlines, body limits, and global/per-client rate/concurrency limits. Set the edge idle timeout above `HEARTBEAT_MS`, allowing for skipped heartbeats under budget pressure. Enforce edge limits on `/health` too.
