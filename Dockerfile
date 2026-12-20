@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
-COPY app.js blocklist.js bridge.js config.js events.js index.js site.js source.js ssestream.js ./
+COPY app.js blocklist.js config.js events.js index.js site.js source.js ssestream.js ./
 COPY site ./site
 ENV NODE_ENV=production
 USER relay

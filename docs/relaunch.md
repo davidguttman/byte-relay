@@ -31,6 +31,12 @@ Merging to `main` fires a Coolify webhook deployment. (Webhook deployments faile
 
 The app is set to **Consistent name (no rolling updates)** under Advanced > Container naming. A deploy builds the new image, stops the old container, then starts the new one. There is a short window where requests fail with a gateway error instead of two containers answering at once. Two containers at once is worse for a relay: a publisher on one cannot reach a listener on the other, and still gets a 201. The process handles SIGTERM, so the stop itself takes well under a second; without the handler Node as PID 1 ignored the signal and each stop waited out the full grace period. Every deploy disconnects all listeners, who reconnect, and resets the daily delivery counter.
 
+### Why not rolling deploys with a shared bus
+
+Tried on 2026-12-19 and removed. A Redis pub/sub bridge between the old and new containers worked: through a rolling deploy all 419 test publishes returned 201, and messages published to one container reached a listener on the other during the 6 seconds both were serving. The rolling deploy itself was the problem. After Coolify removed the old container, Traefik kept it in its server list for another second or two; a request sent to that address got no answer, Traefik waited 30 s and returned 504. The test listener's reconnect landed in that window and it missed 30 s of messages. Traefik here has no health checks, connect timeout or retries configured for this app, and fixing that means either proxy-wide settings (which restart the proxy for every site) or hand-managed routing labels. Stop-then-start has a shorter, immediate, retryable failure, so it is the setting in use. The bridge code is in history as PR #5 if this is revisited.
+
+Under Advanced, "Build arguments" is set to **Managed manually in Dockerfile**, so environment variables are not passed into image builds.
+
 ## Verified on the live site, 2026-12-19
 
 - A stream through nginx and Traefik received its first bytes immediately, a heartbeat every 15 s, a published message within the same second, and was closed by the relay at 301 s.
