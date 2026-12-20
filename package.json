@@ -10,6 +10,7 @@
   "author": "David Guttman <david@guttman.io> (http://davidguttman.com/)",
   "license": "MIT",
   "dependencies": {
+    "@redis/client": "6.4.0",
     "express": "^4.22.3"
   },
   "description": "",
