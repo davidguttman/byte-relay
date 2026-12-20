@@ -67,10 +67,15 @@ Three optional non-numeric settings, also validated at startup:
 | --- | --- | --- |
 | `TRUSTED_PROXY_CIDRS` | empty (trust nothing) | Up to 16 comma-separated addresses/CIDRs of reverse proxies whose `X-Forwarded-For` is believed. IPv4 shorter than /8 and IPv6 shorter than /32 are refused |
 | `BLOCKLIST_FILE` | empty (no blocklist) | Absolute path to a blocklist file, re-read within 5 seconds of a change |
+| `REDIS_URL` | empty (no bridge) | `redis://` or `rediss://` URL of a Redis used only to pass messages between relay processes. Contains a password; never logged |
 | `SITE_ORIGIN` | `https://bouncebyte.dev` | Origin shown in documentation page examples |
 | `SITE_CONTACT` | empty (links to the issue tracker) | Abuse/contact email shown on the documentation pages |
 
 A "source" for per-source limits is an IPv4 address or an IPv6 /64.
+
+### Bridge between processes
+
+Two relay processes do not share channels. That matters during a rolling deploy, when the old and new containers both serve for about a minute: a message published to one would not reach listeners on the other. With `REDIS_URL` set, every accepted message is also published to one Redis pub/sub channel (`bouncebyte:v1`) and each process delivers what the other accepted, applying its own blocklist and budgets. A process always delivers to its own listeners directly, so the bridge is never in that path: if Redis is down, slow or misconfigured, nothing is queued, nothing fails, and the relay behaves as it does with no bridge (a fixed line is logged on each change of state). Limits are per process, so they are effectively doubled while two processes overlap. Redis needs no persistence. The client library adds about 60 MB to the process's resident memory. This is for deploy overlap, not for scaling out: every message crosses one Redis, so prefer sharding by channel name for that.
 
 ### Abuse controls
 
@@ -88,7 +93,7 @@ Bootstrap also limits HTTP headers to 8 KiB/50 fields, keep-alive idle time to 5
 
 - Nixpacks retains the checksum-pinned upstream Node 24.24.0 Linux x64 download; installs use `npm ci --omit=dev --ignore-scripts`.
 - CapRover uses the checked-in `Dockerfile` via `captain-definition` `dockerfilePath`, not an obsolete Node 18 template. The Dockerfile checks the **same Node checksum**, installs locked dependencies without scripts, copies only runtime source, and runs as UID 10001. This Dockerfile is intentionally **amd64 only**. Its Debian OS base is a maintained tag, not digest-pinned: scan and refresh base packages as part of release operations. The allowlist `.dockerignore` excludes credentials and artifacts from build context.
-- One process only: channels, limits and subscriptions are in memory. Multiple replicas/workers do not share broadcasts or budgets. Redis was unused and is not configured. Do not add replicas expecting distributed behavior.
+- One process in normal operation: channels, limits and subscriptions are in memory, and budgets are never shared between processes. The optional Redis bridge (above) shares broadcasts only, for the overlap during a rolling deploy.
 - Terminate TLS at a trusted reverse proxy; disable response buffering/compression for SSE; allow long-lived responses but set connection/header/upload deadlines, body limits, and global/per-client rate/concurrency limits. Set the edge idle timeout above `HEARTBEAT_MS`, allowing for skipped heartbeats under budget pressure. Enforce edge limits on `/health` too.
 - **Proxy trust is off by default.** Quotas use `req.socket.remoteAddress`, never user-controlled `X-Forwarded-For`. Behind a proxy with no trust configured, **all of its clients share one source's quotas** (20 subscriptions and 20 requests/second for everyone combined, at defaults). Set `TRUSTED_PROXY_CIDRS` to the proxy's address or narrow network: `X-Forwarded-For` is then honored only on connections from those addresses and is read right to left, taking the first hop that is not a listed proxy, so a client cannot choose its identity by sending its own header. Missing or malformed headers fall back to the proxy's shared bucket. This is only correct if the listed proxy appends the real peer address and the origin is not reachable around it. Express `trust proxy` stays false; there is no trust-everything switch.
 - Restrict direct origin access to the proxy where appropriate. Configure edge access logs to omit/redact paths/query strings, and disable request/response body capture in proxies/APM. The app never logs keys/payloads, but URLs also reach browser history, intermediaries and infrastructure.

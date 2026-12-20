@@ -6,7 +6,7 @@ const path = require('node:path')
 const root = path.join(__dirname, 'site')
 const REPO = 'https://github.com/davidguttman/byte-relay'
 // Date the terms and privacy text last changed. Update it when they do.
-const UPDATED = '19 December 2026'
+const UPDATED = '20 December 2026'
 
 // Channels are exactly one path segment, so "/" and anything under "/about/"
 // can never collide with a channel. /robots.txt and /favicon.ico are the only

@@ -31,6 +31,7 @@ function createRelay (config, clock = {}) {
   const requests = new Set()
   let closed = false
   let blocked = blocklist.empty
+  let bridge = null
   let day = today()
   let dayBytes = 0
   // A bucket holds at most `capacity` tokens (the burst) and refills at
@@ -187,6 +188,22 @@ function createRelay (config, clock = {}) {
     if (closed) return 503
     if (blocked.channel(key)) return 403
     if (body.length > config.MAX_BODY_BYTES) return 413
+    const status = fanout(key, body, source)
+    // Only messages this process accepted are offered to the other process,
+    // which applies its own budgets before delivering to its own listeners.
+    if (status === 201 && bridge) bridge(key, body, source)
+    return status
+  }
+
+  // A message accepted by another relay process. Over budget here means it is
+  // dropped here; the publisher already has its answer from the other process.
+  function deliverRemote ({ key, body, source }) {
+    if (closed || blocked.channel(key) || (source !== undefined && blocked.source(source))) return
+    if (body.length > config.MAX_BODY_BYTES) return
+    fanout(key, body, source)
+  }
+
+  function fanout (key, body, source) {
     const members = channels.get(key)
     if (!members?.size) return 201
     const frame = encodeData(body) // Once, not once per subscriber.
@@ -242,7 +259,8 @@ function createRelay (config, clock = {}) {
   interval.unref?.()
 
   return {
-    admit, subscribe, publish, consumeBytes, setBlocklist, sourceOf,
+    admit, subscribe, publish, deliverRemote, consumeBytes, setBlocklist, sourceOf,
+    setBridge (send) { bridge = send },
     stats: () => ({ connections: connections.size, channels: channels.size, sources: sources.size, requests: requests.size, rateSources: rates.size, blocklistEntries: blocked.entries, dayFanoutBytes: today() === day ? dayBytes : 0 }),
     close () {
       closed = true

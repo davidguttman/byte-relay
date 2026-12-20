@@ -58,6 +58,16 @@ function parsePath (value) {
   return value
 }
 
+// Optional Redis used only to pass messages between two relay processes that
+// overlap during a deploy. The value contains a password: never log it.
+function parseRedis (value) {
+  if (value === undefined || value === '') return ''
+  let url
+  try { url = new URL(value) } catch { throw new Error('Invalid REDIS_URL: expected redis:// or rediss://') }
+  if (!/^rediss?:$/.test(url.protocol) || !url.hostname || value.length > 2048) throw new Error('Invalid REDIS_URL: expected redis:// or rediss://')
+  return value
+}
+
 // Public origin shown in the documentation pages' examples.
 function parseOrigin (value) {
   if (value === undefined || value === '') return 'https://bouncebyte.dev'
@@ -87,6 +97,7 @@ function loadConfig (env = process.env) {
   }
   config.TRUSTED_PROXY_CIDRS = parseTrustedProxies(env.TRUSTED_PROXY_CIDRS)
   config.BLOCKLIST_FILE = parsePath(env.BLOCKLIST_FILE)
+  config.REDIS_URL = parseRedis(env.REDIS_URL)
   config.SITE_ORIGIN = parseOrigin(env.SITE_ORIGIN)
   config.SITE_CONTACT = parseContact(env.SITE_CONTACT)
   return Object.freeze(config)

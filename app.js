@@ -5,6 +5,7 @@ const { loadConfig } = require('./config')
 const { createRelay, reject } = require('./events')
 const { loadSite, sendPage, RESERVED } = require('./site')
 const { parseBlocklist } = require('./blocklist')
+const { createBridge } = require('./bridge')
 const fs = require('node:fs')
 
 function readBody (req, res, relay, config) {
@@ -49,7 +50,7 @@ function readBody (req, res, relay, config) {
   res.once('close', onAbort); res.once('finish', onAbort); res.once('error', onAbort)
 }
 
-function createApp ({ env = process.env, clock } = {}) {
+function createApp ({ env = process.env, clock, createRedisClient } = {}) {
   const config = loadConfig(env)
   const app = express()
   const relay = createRelay(config, clock)
@@ -67,6 +68,17 @@ function createApp ({ env = process.env, clock } = {}) {
   }
   if (config.BLOCKLIST_FILE) loadBlocklist()
   app.locals.reloadBlocklist = config.BLOCKLIST_FILE ? loadBlocklist : () => false
+  if (config.REDIS_URL) {
+    const bridge = createBridge({
+      url: config.REDIS_URL,
+      onMessage: relay.deliverRemote,
+      maxKeyBytes: config.MAX_KEY_BYTES,
+      maxBodyBytes: config.MAX_BODY_BYTES,
+      createClient: createRedisClient
+    })
+    relay.setBridge(bridge.send)
+    app.locals.bridge = bridge
+  }
   app.locals.relay = relay
   app.locals.config = config
   app.disable('x-powered-by')
