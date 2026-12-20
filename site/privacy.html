@@ -13,7 +13,6 @@
 <dd>Used to enforce per-address limits. The relay keeps a counter per address (per /64 network for IPv6) in memory. It is dropped about a second after your last request, or when your last connection closes.</dd>
 </dl>
 <p>A restart of the relay erases all of the above.</p>
-<p>Messages also pass through a private in-memory message bus on the same server. It exists for the minute during an update when two copies of the relay run side by side, so that a message sent to one copy reaches listeners on the other. It keeps no history and messages are not written to disk.</p>
 <p>The one thing kept on disk is a blocklist: addresses, address ranges and channel names that have been blocked for abuse.</p>
 
 <h2>Access logs</h2>
