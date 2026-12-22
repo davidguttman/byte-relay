@@ -10,14 +10,14 @@ const UPDATED = '19 December 2026'
 
 // Channels are exactly one path segment, so "/" and anything under "/about/"
 // can never collide with a channel. /robots.txt and /favicon.ico are the only
-// single-segment names taken away from the channel namespace.
+// single-segment names taken away from the channel namespace; both are served.
 const pages = [
   ['/', 'index.html', 'BounceByte: POST to a URL, anyone listening gets it', 'A free, anonymous relay for small messages. Subscribe with Server-Sent Events, publish with an HTTP POST. No accounts, no keys, nothing stored.', true],
   ['/about/faq', 'faq.html', 'FAQ · BounceByte', 'How BounceByte works, what it guarantees, and what it does not.'],
   ['/about/terms', 'terms.html', 'Terms of use · BounceByte', 'The rules for using BounceByte.'],
   ['/about/privacy', 'privacy.html', 'Privacy · BounceByte', 'What BounceByte sees, keeps and logs.']
 ]
-const CSP = "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const CSP = "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 function bytes (n) { return n % 1048576 === 0 ? `${n / 1048576} MiB` : n % 1024 === 0 ? `${n / 1024} KiB` : `${n} bytes` }
@@ -37,7 +37,8 @@ function layout ({ title, description, body, script }) {
 <title>${escapeHtml(title)}</title>
 <meta name="description" content="${escapeHtml(description)}">
 <meta name="referrer" content="no-referrer">
-<link rel="icon" href="data:,">
+<link rel="icon" href="/about/icon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="/favicon.ico" sizes="any">
 <link rel="stylesheet" href="/about/site.css">
 </head>
 <body>
@@ -90,6 +91,9 @@ function loadSite (config) {
   }
   add('/about/site.css', 'text/css; charset=utf-8', read('site.css'))
   add('/about/demo.js', 'text/javascript; charset=utf-8', read('demo.js'))
+  add('/about/icon.svg', 'image/svg+xml', read('icon.svg'))
+  // Binary: read without an encoding.
+  site.set('/favicon.ico', { type: 'image/x-icon', body: fs.readFileSync(path.join(root, 'favicon.ico')) })
   add('/robots.txt', 'text/plain; charset=utf-8', 'User-agent: *\nAllow: /$\nAllow: /about/\nDisallow: /\n')
   return site
 }
@@ -105,4 +109,4 @@ function sendPage (res, page) {
   res.end(page.body)
 }
 
-module.exports = { loadSite, sendPage, RESERVED: Object.freeze(['/favicon.ico']) }
+module.exports = { loadSite, sendPage, RESERVED: Object.freeze([]) }

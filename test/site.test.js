@@ -78,7 +78,12 @@ test('site paths are not channels, stay GET-only, and remain under admission lim
     assert.equal((await request(app, 'POST', '/robots.txt', ['x'])).res.statusCode, 405)
     assert.equal((await request(app, 'POST', '/favicon.ico', ['x'])).res.statusCode, 405)
     const icon = await request(app, 'GET', '/favicon.ico')
-    assert.equal(icon.res.statusCode, 404)
+    assert.equal(icon.res.statusCode, 200)
+    assert.equal(icon.res.getHeader('content-type'), 'image/x-icon')
+    assert.equal(icon.res.getHeader('content-length'), require('node:fs').statSync(require('node:path').join(__dirname, '../site/favicon.ico')).size)
+    const svg = await request(app, 'GET', '/about/icon.svg')
+    assert.equal(svg.res.getHeader('content-type'), 'image/svg+xml')
+    assert.match(svg.body, /^<svg /)
     assert.equal(app.locals.relay.stats().connections, 0)
     for (const path of ['/about', '/about/', '/about/faq/', '/about/nope']) {
       const result = await request(app, 'GET', path)
